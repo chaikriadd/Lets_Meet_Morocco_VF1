@@ -891,7 +891,7 @@ def init_db():
             u = User(nom=nom, prenom=prenom, email=email,
                      mot_de_passe=generate_password_hash(pwd),
                      age=age, ville=ville, centres_interet=centres,
-                     bio=bio, est_valide=True, email_verifie=True, reputation=round(3.8 + (ord(prenom[0]) % 12) * 0.1, 1))
+                     bio=bio, est_valide=False, email_verifie=False, reputation=round(3.8 + (ord(prenom[0]) % 12) * 0.1, 1))
             db.session.add(u)
             users.append(u)
         db.session.commit()
