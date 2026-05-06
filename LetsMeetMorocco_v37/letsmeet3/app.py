@@ -32,12 +32,6 @@ import os, json, secrets, hashlib
 from functools import wraps
 
 # Flask-Compress (compression gzip des réponses)
-try:
-    from flask_compress import Compress
-    Compress(app)
-    logger.info("Flask-Compress activé")
-except ImportError:
-    logger.warning("Flask-Compress non installé. pip install flask-compress")
 
 # Flask-Mail (optionnel — import seulement ici, init après app)
 try:
@@ -50,7 +44,12 @@ except ImportError:
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "letsmeetmorocco2025-dev-only")
-
+try:
+    from flask_compress import Compress
+    Compress(app)
+    logger.info("Flask-Compress activé")
+except ImportError:
+    logger.warning("Flask-Compress non installé. pip install flask-compress")
 # Initialiser Flask-Mail APRÈS app (fix bug init avant création de app)
 if MAIL_ENABLED:
     try:
@@ -1436,7 +1435,7 @@ def create_activity():
                  "🎯", f"/activity/{act.id}")
         update_streak(session["user_id"])
 
-        # ── Notifier tous les membres ayant ce type d'activité dans leurs centres d'intérêt ──
+        # Notifier les membres intéressés par ce type d'activité
         try:
             interested = User.query.filter(
                 User.centres_interet.ilike(f"%{act.type_activite}%"),
@@ -1448,13 +1447,12 @@ def create_activity():
                 notifier(u.id,
                          f"🎯 Nouvelle activité : {act.titre} à {act.lieu}",
                          "info", f"/activity/{act.id}")
-                # Email si email vérifié et notif activées
                 if u.email_verifie and getattr(u, "notif_activite", True):
                     try:
                         send_email_notification(
                             recipient=u,
                             subject=f"🎯 Nouvelle activité : {act.titre} — Let's Meet Morocco",
-                            title=f"Nouvelle activité dans tes centres d'intérêt !",
+                            title="Nouvelle activité dans tes centres d'intérêt !",
                             message=f"<strong>{act.titre}</strong> vient d'être créée à <strong>{act.lieu}</strong>.<br>"
                                     f"Type : {act.type_activite} · Date : {act.date_activite} à {act.heure}<br>"
                                     f"Places disponibles : {act.nb_max}",
@@ -1504,7 +1502,7 @@ def edit_activity(aid):
                                 recipient=participant,
                                 subject=f"✏️ Mise à jour : {act.titre} — Let's Meet Morocco",
                                 title="Une activité a été modifiée",
-                                message=f"L'activité <strong>{act.titre}</strong> à laquelle tu participes a été mise à jour par l'organisateur.<br>"
+                                message=f"L'activité <strong>{act.titre}</strong> à laquelle tu participes a été mise à jour.<br>"
                                         f"Nouvelle date : {act.date_activite} à {act.heure}<br>"
                                         f"Lieu : {act.lieu}",
                                 cta_text="Voir les détails",
@@ -2811,24 +2809,19 @@ def sitemap():
 # ══════════════════════════════════════════════════════════
 
 def fuzzy_match(query, text, threshold=0.6):
-    """Vérifie si query correspond approximativement à text"""
+    """Recherche approximative — trouve même avec fautes de frappe"""
     if not query or not text:
         return False
     q = query.lower().strip()
     t = text.lower().strip()
-    # Correspondance exacte ou partielle
     if q in t or t in q:
         return True
-    # Difflib ratio
     import difflib
     ratio = difflib.SequenceMatcher(None, q, t).ratio()
     if ratio >= threshold:
         return True
-    # Correspondance par mots
-    q_words = q.split()
-    t_words = t.split()
-    for qw in q_words:
-        for tw in t_words:
+    for qw in q.split():
+        for tw in t.split():
             if difflib.SequenceMatcher(None, qw, tw).ratio() >= 0.75:
                 return True
     return False
@@ -2840,12 +2833,11 @@ def search_users():
     uid  = session["user_id"]
     user = User.query.get(uid)
     q    = request.args.get("q","").strip()
-    type_r = request.args.get("type","all")  # all / users / activities
+    type_r = request.args.get("type","all")
     results_users = []
     results_acts  = []
 
     if q and len(q) >= 1:
-        # ── Recherche utilisateurs ──
         all_users = User.query.filter_by(est_valide=True, est_bloque=False)                              .filter(User.id != uid).all()
         for u in all_users:
             full_name = f"{u.prenom} {u.nom}"
@@ -2855,8 +2847,6 @@ def search_users():
                 results_users.append(u)
             if len(results_users) >= 15:
                 break
-
-        # ── Recherche activités ──
         all_acts = Activity.query.filter_by(statut="Ouverte").all()
         for act in all_acts:
             if (fuzzy_match(q, act.titre) or fuzzy_match(q, act.type_activite) or
@@ -3122,6 +3112,10 @@ def too_large(e):
 # ============================================================
 # LANCEMENT
 # ============================================================
+# Créer les tables après que tous les modèles soient définis
+with app.app_context():
+    db.create_all()
+
 
 if __name__ == "__main__":
     with app.app_context():
