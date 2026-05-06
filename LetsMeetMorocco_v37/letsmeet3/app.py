@@ -492,9 +492,10 @@ def send_email(to, subject, body_html):
 
 
 def send_verification_email(user):
-    """Envoie un email de vérification avec lien ou code à 6 chiffres"""
+    """Envoie un email de vérification avec lien et code à 6 chiffres"""
     import secrets, string
-    # Générer un code à 6 chiffres + token URL
+    
+    # Générer un code à 6 chiffres
     code = ''.join(secrets.choice(string.digits) for _ in range(6))
     token_str = secrets.token_urlsafe(32)
     expire = datetime.now() + timedelta(hours=24)
@@ -502,11 +503,9 @@ def send_verification_email(user):
     # Supprimer les anciens tokens non utilisés
     EmailVerificationToken.query.filter_by(user_id=user.id, utilise=False).delete()
 
-    tok = EmailVerificationToken(user_id=user.id, token=token_str,
+    tok = EmailVerificationToken(user_id=user.id, token=f"{code}:{token_str}",
                                   expire_at=expire, utilise=False)
     db.session.add(tok)
-    # Stocker le code dans le token (on réutilise le champ token = "code:token_url")
-    tok.token = f"{code}:{token_str}"
     db.session.commit()
 
     # URL dynamique selon l'environnement
