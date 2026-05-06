@@ -1,0 +1,210 @@
+{% extends "base.html" %}
+{% block title %}Recherche — Let's Meet Morocco{% endblock %}
+{% block content %}
+<div class="main">
+
+  <!-- Search bar -->
+  <div style="margin-bottom:24px">
+    <form method="GET" action="/search">
+      <div style="display:flex;gap:10px;max-width:600px">
+        <div style="flex:1;position:relative">
+          <svg style="position:absolute;left:14px;top:50%;transform:translateY(-50%);
+                      width:18px;height:18px;stroke:#9CA3AF;fill:none;stroke-width:2"
+               viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="text" name="q" value="{{q}}" placeholder="Rechercher un membre, une activité, une ville..."
+                 autofocus
+                 style="width:100%;padding:13px 14px 13px 44px;border:2px solid var(--border);
+                        border-radius:14px;font-size:15px;font-family:'DM Sans',sans-serif;
+                        outline:none;transition:border .2s;background:var(--white)"
+                 onfocus="this.style.borderColor='var(--green)'"
+                 onblur="this.style.borderColor='var(--border)'">
+        </div>
+        <button type="submit"
+                style="padding:13px 24px;background:var(--green);color:#fff;border:none;
+                       border-radius:14px;font-family:'Syne',sans-serif;font-weight:700;
+                       font-size:14px;cursor:pointer;white-space:nowrap;transition:opacity .2s"
+                onmouseover="this.style.opacity='.88'" onmouseout="this.style.opacity='1'">
+          Rechercher
+        </button>
+      </div>
+    </form>
+  </div>
+
+  {% if q %}
+  <!-- Search tips -->
+  <div style="font-size:13px;color:var(--gray);margin-bottom:16px">
+    {% set total = (results|length) + (results_acts|length) %}
+    {% if total > 0 %}
+      <strong style="color:var(--dark)">{{total}} résultat(s)</strong> pour « <strong>{{q}}</strong> »
+    {% else %}
+      <strong style="color:var(--dark)">Aucun résultat</strong> pour « <strong>{{q}}</strong> »
+      — essaie un autre terme
+    {% endif %}
+  </div>
+
+  <!-- Results grid: users + activities -->
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px">
+
+    <!-- ── MEMBRES ── -->
+    <div>
+      <div style="font-family:'Syne',sans-serif;font-size:15px;font-weight:700;
+                  color:var(--dark);margin-bottom:14px;display:flex;align-items:center;gap:8px">
+        👥 Membres
+        {% if results %}
+          <span style="background:var(--light);color:var(--gray);font-size:12px;
+                       font-family:'DM Sans',sans-serif;font-weight:500;
+                       padding:2px 10px;border-radius:100px">{{results|length}}</span>
+        {% endif %}
+      </div>
+
+      {% if results %}
+        {% set av_colors = ['#E8541A','#2DB54C','#00B4D8','#7B2D8B','#F5A623','#0077B6','#C67C3A'] %}
+        <div style="display:flex;flex-direction:column;gap:10px">
+        {% for u in results %}
+        {% set col = av_colors[loop.index0 % av_colors|length] %}
+        <a href="/user/{{u.id}}"
+           style="text-decoration:none;background:var(--white);border:1px solid var(--border);
+                  border-radius:14px;padding:14px 16px;display:flex;align-items:center;gap:12px;
+                  transition:all .2s"
+           onmouseover="this.style.borderColor='var(--green)';this.style.transform='translateY(-1px)'"
+           onmouseout="this.style.borderColor='var(--border)';this.style.transform=''">
+          <!-- Avatar -->
+          <div style="width:46px;height:46px;border-radius:50%;flex-shrink:0;overflow:hidden;
+                      background:{{col}};display:flex;align-items:center;justify-content:center;
+                      font-family:'Syne',sans-serif;font-weight:700;font-size:16px;color:#fff">
+            {% if u.get_photo_url() %}
+              <img src="{{u.get_photo_url()}}" style="width:100%;height:100%;object-fit:cover">
+            {% else %}
+              {{u.prenom[0]}}{{u.nom[0]}}
+            {% endif %}
+          </div>
+          <!-- Info -->
+          <div style="flex:1;min-width:0">
+            <div style="font-weight:600;font-size:14px;color:var(--dark)">{{u.prenom}} {{u.nom}}</div>
+            <div style="font-size:12px;color:var(--gray);margin-top:2px">
+              📍 {{u.ville}}
+              {% if u.filiere %} · 🎓 {{u.filiere[:15]}}{% endif %}
+            </div>
+            {% if u.bio %}
+            <div style="font-size:11px;color:#9CA3AF;margin-top:2px;
+                        white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
+              "{{u.bio[:50]}}{% if u.bio|length > 50 %}…{% endif %}"
+            </div>
+            {% endif %}
+          </div>
+          <!-- Rating -->
+          <div style="text-align:right;flex-shrink:0">
+            <div style="font-size:12px;color:#F5A623;font-weight:600">⭐ {{u.reputation}}</div>
+          </div>
+        </a>
+        {% endfor %}
+        </div>
+      {% else %}
+        <div style="background:var(--white);border:1px solid var(--border);border-radius:14px;
+                    padding:32px;text-align:center;color:var(--gray)">
+          <div style="font-size:36px;margin-bottom:8px">👥</div>
+          <div style="font-size:14px">Aucun membre trouvé</div>
+        </div>
+      {% endif %}
+    </div>
+
+    <!-- ── ACTIVITÉS ── -->
+    <div>
+      <div style="font-family:'Syne',sans-serif;font-size:15px;font-weight:700;
+                  color:var(--dark);margin-bottom:14px;display:flex;align-items:center;gap:8px">
+        🎯 Activités
+        {% if results_acts %}
+          <span style="background:var(--light);color:var(--gray);font-size:12px;
+                       font-family:'DM Sans',sans-serif;font-weight:500;
+                       padding:2px 10px;border-radius:100px">{{results_acts|length}}</span>
+        {% endif %}
+      </div>
+
+      {% if results_acts %}
+      {% set IMG = {
+        'Football':'https://images.unsplash.com/photo-1575361204480-aadea25e6e68?w=300&q=70',
+        'Padel':'https://images.unsplash.com/photo-1554068865-24cecd4e34b8?w=300&q=70',
+        'Basketball':'https://images.unsplash.com/photo-1546519638-68e109498ffc?w=300&q=70',
+        'Yoga':'https://images.unsplash.com/photo-1506126613408-eca07ce68773?w=300&q=70',
+        'Natation':'https://images.unsplash.com/photo-1519315901367-f34ff9154487?w=300&q=70',
+        'Course à pied':'https://images.unsplash.com/photo-1552674605-db6ffd4facb5?w=300&q=70',
+        'Café entre étudiants':'https://images.unsplash.com/photo-1521017432531-fbd92d768814?w=300&q=70',
+        'Regarder le coucher de soleil':'https://images.unsplash.com/photo-1500534314209-a25ddb2bd429?w=300&q=70',
+        'Visiter des lieux culturels':'https://images.unsplash.com/photo-1539020140153-e479b8c22e70?w=300&q=70',
+        'Explorer Marrakech':'https://images.unsplash.com/photo-1597212618440-806262de4f6b?w=300&q=70'
+      } %}
+        <div style="display:flex;flex-direction:column;gap:10px">
+        {% for act in results_acts %}
+        {% set img_url = IMG.get(act.type_activite, 'https://images.unsplash.com/photo-1529156069898-49953e39b3ac?w=300&q=70') %}
+        <a href="/activity/{{act.id}}"
+           style="text-decoration:none;background:var(--white);border:1px solid var(--border);
+                  border-radius:14px;overflow:hidden;display:flex;align-items:center;
+                  transition:all .2s;height:80px"
+           onmouseover="this.style.borderColor='var(--orange)';this.style.transform='translateY(-1px)'"
+           onmouseout="this.style.borderColor='var(--border)';this.style.transform=''">
+          <!-- Thumbnail -->
+          <div style="width:80px;height:80px;flex-shrink:0;overflow:hidden">
+            <img src="{{img_url}}" style="width:100%;height:100%;object-fit:cover"
+                 onerror="this.src='https://images.unsplash.com/photo-1529156069898-49953e39b3ac?w=300&q=70'">
+          </div>
+          <!-- Info -->
+          <div style="padding:10px 14px;flex:1;min-width:0">
+            <div style="font-size:10px;color:var(--orange);font-weight:700;
+                        text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px">
+              {{act.type_activite}}
+            </div>
+            <div style="font-weight:600;font-size:13px;color:var(--dark);
+                        white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
+              {{act.titre}}
+            </div>
+            <div style="font-size:11px;color:var(--gray);margin-top:3px">
+              📅 {{act.date_activite}} · 📍 {{act.lieu[:25]}}{% if act.lieu|length > 25 %}…{% endif %}
+            </div>
+          </div>
+          <!-- Places -->
+          <div style="padding:0 14px;text-align:right;flex-shrink:0">
+            <div style="font-size:11px;color:var(--gray)">{{act.nb_participants()}}/{{act.nb_max}}</div>
+            <span style="font-size:11px;background:rgba(45,181,76,.1);color:var(--green);
+                         padding:2px 8px;border-radius:6px;font-weight:600">Ouvert</span>
+          </div>
+        </a>
+        {% endfor %}
+        </div>
+      {% else %}
+        <div style="background:var(--white);border:1px solid var(--border);border-radius:14px;
+                    padding:32px;text-align:center;color:var(--gray)">
+          <div style="font-size:36px;margin-bottom:8px">🎯</div>
+          <div style="font-size:14px">Aucune activité trouvée</div>
+        </div>
+      {% endif %}
+    </div>
+
+  </div><!-- end grid -->
+
+  {% else %}
+  <!-- État vide — suggestions -->
+  <div style="text-align:center;padding:48px 24px">
+    <div style="font-size:56px;margin-bottom:16px">🔍</div>
+    <div style="font-family:'Syne',sans-serif;font-size:20px;font-weight:700;color:var(--dark);margin-bottom:8px">
+      Trouve des membres et des activités
+    </div>
+    <div style="font-size:14px;color:var(--gray);max-width:400px;margin:0 auto 24px;line-height:1.7">
+      Recherche par nom, prénom, ville, activité... La recherche intelligente trouve même les termes approchants.
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center">
+      {% for suggestion in ['Football','Padel','Yoga','Café','Marrakech','Natation','Basketball'] %}
+      <a href="/search?q={{suggestion}}"
+         style="padding:8px 16px;background:var(--white);border:1px solid var(--border);
+                border-radius:100px;font-size:13px;font-weight:500;color:var(--dark);
+                text-decoration:none;transition:all .2s"
+         onmouseover="this.style.borderColor='var(--green)';this.style.color='var(--green)'"
+         onmouseout="this.style.borderColor='var(--border)';this.style.color='var(--dark)'">
+        {{suggestion}}
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+</div><!-- end main -->
+{% endblock %}
