@@ -478,51 +478,70 @@ def log_admin(action):
     db.session.add(AdminLog(action=action))
 
 def send_email(to, subject, body_html):
-    """Envoie un email via smtplib direct (compatible Railway)"""
-    username = os.environ.get("MAIL_USERNAME", "")
-    password = os.environ.get("MAIL_PASSWORD", "")
+    """Envoie un email via SendGrid API (HTTP) ou SMTP selon config"""
+    import urllib.request, json as _json
 
-    if not username or not password:
-        logger.warning(f"[EMAIL] Variables manquantes — simulation pour {to}")
-        print(f"[EMAIL SIMULÉ] À: {to} | Sujet: {subject}")
-        return False
+    # Option 1: SendGrid API (recommandé Railway — pas de blocage SMTP)
+    sendgrid_key = os.environ.get("SENDGRID_API_KEY", "")
+    mail_user    = os.environ.get("MAIL_USERNAME", "")
 
-    try:
-        import smtplib
-        from email.mime.multipart import MIMEMultipart
-        from email.mime.text import MIMEText
-
-        logger.info(f"[EMAIL] Tentative envoi à {to} via {username}")
-
-        msg = MIMEMultipart("alternative")
-        msg["Subject"] = subject
-        msg["From"]    = f"Let's Meet Morocco <{username}>"
-        msg["To"]      = to
-        msg.attach(MIMEText(body_html, "html", "utf-8"))
-
+    if sendgrid_key and mail_user:
         try:
-            with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=15) as server:
-                server.login(username, password)
-                server.sendmail(username, [to], msg.as_string())
-            logger.info(f"[EMAIL] ✅ Envoyé (SSL 465) à {to}")
-            return True
-        except Exception as e1:
-            logger.warning(f"[EMAIL] Port 465 échoué: {e1} — essai port 587...")
-            try:
-                with smtplib.SMTP("smtp.gmail.com", 587, timeout=15) as server:
-                    server.ehlo()
-                    server.starttls()
-                    server.login(username, password)
-                    server.sendmail(username, [to], msg.as_string())
-                logger.info(f"[EMAIL] ✅ Envoyé (TLS 587) à {to}")
-                return True
-            except Exception as e2:
-                logger.error(f"[EMAIL] ❌ Les 2 ports ont échoué. 465: {e1} | 587: {e2}")
-                return False
+            payload = _json.dumps({
+                "personalizations": [{"to": [{"email": to}]}],
+                "from": {"email": mail_user, "name": "Let's Meet Morocco"},
+                "subject": subject,
+                "content": [{"type": "text/html", "value": body_html}]
+            }).encode("utf-8")
+            req = urllib.request.Request(
+                "https://api.sendgrid.com/v3/mail/send",
+                data=payload,
+                headers={
+                    "Authorization": f"Bearer {sendgrid_key}",
+                    "Content-Type":  "application/json"
+                },
+                method="POST"
+            )
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                if resp.status in (200, 202):
+                    logger.info(f"[EMAIL] ✅ SendGrid envoyé à {to}")
+                    return True
+        except Exception as e:
+            logger.error(f"[EMAIL] ❌ SendGrid erreur: {e}")
+            return False
 
-    except Exception as e:
-        logger.error(f"[EMAIL] ❌ Erreur inattendue pour {to}: {type(e).__name__}: {e}")
-        return False
+    # Option 2: SMTP direct (local ou serveurs sans blocage)
+    mail_pwd = os.environ.get("MAIL_PASSWORD", "")
+    if mail_user and mail_pwd:
+        try:
+            import smtplib
+            from email.mime.multipart import MIMEMultipart
+            from email.mime.text import MIMEText
+            msg = MIMEMultipart("alternative")
+            msg["Subject"] = subject
+            msg["From"]    = f"Let's Meet Morocco <{mail_user}>"
+            msg["To"]      = to
+            msg.attach(MIMEText(body_html, "html", "utf-8"))
+            try:
+                with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=15) as s:
+                    s.login(mail_user, mail_pwd)
+                    s.sendmail(mail_user, [to], msg.as_string())
+                logger.info(f"[EMAIL] ✅ SMTP SSL envoyé à {to}")
+                return True
+            except Exception as e1:
+                with smtplib.SMTP("smtp.gmail.com", 587, timeout=15) as s:
+                    s.ehlo(); s.starttls()
+                    s.login(mail_user, mail_pwd)
+                    s.sendmail(mail_user, [to], msg.as_string())
+                logger.info(f"[EMAIL] ✅ SMTP TLS envoyé à {to}")
+                return True
+        except Exception as e:
+            logger.error(f"[EMAIL] ❌ SMTP erreur: {e}")
+            return False
+
+    # Mode DEV — pas de config email
+    print(f"[EMAIL SIMULÉ] À: {to} | Sujet: {subject}")
+    return False
 
 
 def send_verification_email(user):
@@ -1122,20 +1141,12 @@ def login():
 
 
 def _validate_email_domain(email):
-    """Vérifie que le domaine email existe via DNS"""
+    """Vérifie que le domaine email existe"""
     try:
-        import dns.resolver
+        import socket
         domain = email.split("@")[1]
-        dns.resolver.resolve(domain, "MX")
+        socket.gethostbyname(domain)
         return True
-    except ImportError:
-        try:
-            import socket
-            domain = email.split("@")[1]
-            socket.gethostbyname(domain)
-            return True
-        except Exception:
-            return False
     except Exception:
         return False
 
@@ -1174,7 +1185,7 @@ def register():
         elif cpwd and pwd != cpwd:
             error = "Les mots de passe ne correspondent pas."
         elif "@" not in email or "." not in email.split("@")[-1] or len(email) < 6:
-            error = "Format d'email invalide. Vérifie ton adresse email."
+            error = "Format d'email invalide."
         elif User.query.filter_by(email=email).first():
             error = "Cet email est déjà utilisé."
         elif not _validate_email_domain(email):
@@ -1230,11 +1241,12 @@ def register():
                     return redirect("/verify-email")
                 else:
                     # Mode DEV : email simulé → montrer le code dans la page
+                    _base_url = os.environ.get("APP_URL", "http://127.0.0.1:5000").rstrip("/")
                     print(f"\n{'='*50}")
                     print(f"[DEV] CODE VÉRIFICATION pour {u.email}: {code}")
-                    print(f"[DEV] Lien direct: {base_url}/verify-email/{token_str}")
+                    print(f"[DEV] Lien direct: {_base_url}/verify-email/{token_str}")
                     print(f"{'='*50}\n")
-                    flash(f"🛠️ Mode DEV — Code de vérification : {code} (affiché car email non configuré)", "info")
+                    flash(f"🛠️ Mode DEV — Code de vérification : {code}", "info")
                     return redirect("/verify-email")
             except Exception as e:
                 logger.error(f"Email verification error: {e}")
