@@ -478,65 +478,34 @@ def log_admin(action):
     db.session.add(AdminLog(action=action))
 
 def send_email(to, subject, body_html):
-    """Envoie un email via SendGrid API (HTTP) ou SMTP selon config"""
+    """Envoie un email via Resend API (HTTP — compatible Railway)"""
     import urllib.request, json as _json
 
-    # Option 1: SendGrid API (recommandé Railway — pas de blocage SMTP)
-    sendgrid_key = os.environ.get("SENDGRID_API_KEY", "")
-    mail_user    = os.environ.get("MAIL_USERNAME", "")
+    resend_key = os.environ.get("RESEND_API_KEY", "")
 
-    if sendgrid_key and mail_user:
+    if resend_key:
         try:
             payload = _json.dumps({
-                "personalizations": [{"to": [{"email": to}]}],
-                "from": {"email": mail_user, "name": "Let's Meet Morocco"},
+                "from": "Let's Meet Morocco <onboarding@resend.dev>",
+                "to": [to],
                 "subject": subject,
-                "content": [{"type": "text/html", "value": body_html}]
+                "html": body_html
             }).encode("utf-8")
             req = urllib.request.Request(
-                "https://api.eu.sendgrid.com/v3/mail/send",
+                "https://api.resend.com/emails",
                 data=payload,
                 headers={
-                    "Authorization": f"Bearer {sendgrid_key}",
+                    "Authorization": f"Bearer {resend_key}",
                     "Content-Type":  "application/json"
                 },
                 method="POST"
             )
             with urllib.request.urlopen(req, timeout=10) as resp:
-                if resp.status in (200, 202):
-                    logger.info(f"[EMAIL] ✅ SendGrid envoyé à {to}")
+                if resp.status in (200, 201):
+                    logger.info(f"[EMAIL] ✅ Resend envoyé à {to}")
                     return True
         except Exception as e:
-            logger.error(f"[EMAIL] ❌ SendGrid erreur: {e}")
-            return False
-
-    # Option 2: SMTP direct (local ou serveurs sans blocage)
-    mail_pwd = os.environ.get("MAIL_PASSWORD", "")
-    if mail_user and mail_pwd:
-        try:
-            import smtplib
-            from email.mime.multipart import MIMEMultipart
-            from email.mime.text import MIMEText
-            msg = MIMEMultipart("alternative")
-            msg["Subject"] = subject
-            msg["From"]    = f"Let's Meet Morocco <{mail_user}>"
-            msg["To"]      = to
-            msg.attach(MIMEText(body_html, "html", "utf-8"))
-            try:
-                with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=15) as s:
-                    s.login(mail_user, mail_pwd)
-                    s.sendmail(mail_user, [to], msg.as_string())
-                logger.info(f"[EMAIL] ✅ SMTP SSL envoyé à {to}")
-                return True
-            except Exception as e1:
-                with smtplib.SMTP("smtp.gmail.com", 587, timeout=15) as s:
-                    s.ehlo(); s.starttls()
-                    s.login(mail_user, mail_pwd)
-                    s.sendmail(mail_user, [to], msg.as_string())
-                logger.info(f"[EMAIL] ✅ SMTP TLS envoyé à {to}")
-                return True
-        except Exception as e:
-            logger.error(f"[EMAIL] ❌ SMTP erreur: {e}")
+            logger.error(f"[EMAIL] ❌ Resend erreur: {e}")
             return False
 
     # Mode DEV — pas de config email
