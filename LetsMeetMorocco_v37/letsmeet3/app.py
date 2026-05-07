@@ -494,7 +494,7 @@ def send_email(to, subject, body_html):
                 "content": [{"type": "text/html", "value": body_html}]
             }).encode("utf-8")
             req = urllib.request.Request(
-                "https://api.sendgrid.com/v3/mail/send",
+                "https://api.eu.sendgrid.com/v3/mail/send",
                 data=payload,
                 headers={
                     "Authorization": f"Bearer {sendgrid_key}",
