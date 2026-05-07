@@ -478,34 +478,35 @@ def log_admin(action):
     db.session.add(AdminLog(action=action))
 
 def send_email(to, subject, body_html):
-    """Envoie un email via Resend API (HTTP — compatible Railway)"""
+    """Envoie un email via Brevo API (HTTP — compatible Railway)"""
     import urllib.request, json as _json
 
-    resend_key = os.environ.get("RESEND_API_KEY", "")
+    brevo_key = os.environ.get("BREVO_API_KEY", "")
 
-    if resend_key:
+    if brevo_key:
         try:
             payload = _json.dumps({
-                "from": "Let's Meet Morocco <onboarding@resend.dev>",
-                "to": [to],
+                "sender": {"name": "Let's Meet Morocco", "email": "chaikriad@gmail.com"},
+                "to": [{"email": to}],
                 "subject": subject,
-                "html": body_html
+                "htmlContent": body_html
             }).encode("utf-8")
             req = urllib.request.Request(
-                "https://api.resend.com/emails",
+                "https://api.brevo.com/v3/smtp/email",
                 data=payload,
                 headers={
-                    "Authorization": f"Bearer {resend_key}",
-                    "Content-Type":  "application/json"
+                    "api-key": brevo_key,
+                    "Content-Type": "application/json",
+                    "Accept": "application/json"
                 },
                 method="POST"
             )
             with urllib.request.urlopen(req, timeout=10) as resp:
                 if resp.status in (200, 201):
-                    logger.info(f"[EMAIL] ✅ Resend envoyé à {to}")
+                    logger.info(f"[EMAIL] ✅ Brevo envoyé à {to}")
                     return True
         except Exception as e:
-            logger.error(f"[EMAIL] ❌ Resend erreur: {e}")
+            logger.error(f"[EMAIL] ❌ Brevo erreur: {e}")
             return False
 
     # Mode DEV — pas de config email
