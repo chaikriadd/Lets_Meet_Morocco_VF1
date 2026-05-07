@@ -478,16 +478,50 @@ def log_admin(action):
     db.session.add(AdminLog(action=action))
 
 def send_email(to, subject, body_html):
-    """Envoie un email - silencieux si Flask-Mail non configuré"""
-    if not MAIL_ENABLED or not app.config.get("MAIL_USERNAME"):
+    """Envoie un email via smtplib direct (compatible Railway)"""
+    username = os.environ.get("MAIL_USERNAME", "")
+    password = os.environ.get("MAIL_PASSWORD", "")
+
+    if not username or not password:
+        logger.warning(f"[EMAIL] Variables manquantes — simulation pour {to}")
         print(f"[EMAIL SIMULÉ] À: {to} | Sujet: {subject}")
         return False
+
     try:
-        msg = MailMessage(subject, recipients=[to], html=body_html)
-        mail.send(msg)
-        return True
+        import smtplib
+        from email.mime.multipart import MIMEMultipart
+        from email.mime.text import MIMEText
+
+        logger.info(f"[EMAIL] Tentative envoi à {to} via {username}")
+
+        msg = MIMEMultipart("alternative")
+        msg["Subject"] = subject
+        msg["From"]    = f"Let's Meet Morocco <{username}>"
+        msg["To"]      = to
+        msg.attach(MIMEText(body_html, "html", "utf-8"))
+
+        try:
+            with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=15) as server:
+                server.login(username, password)
+                server.sendmail(username, [to], msg.as_string())
+            logger.info(f"[EMAIL] ✅ Envoyé (SSL 465) à {to}")
+            return True
+        except Exception as e1:
+            logger.warning(f"[EMAIL] Port 465 échoué: {e1} — essai port 587...")
+            try:
+                with smtplib.SMTP("smtp.gmail.com", 587, timeout=15) as server:
+                    server.ehlo()
+                    server.starttls()
+                    server.login(username, password)
+                    server.sendmail(username, [to], msg.as_string())
+                logger.info(f"[EMAIL] ✅ Envoyé (TLS 587) à {to}")
+                return True
+            except Exception as e2:
+                logger.error(f"[EMAIL] ❌ Les 2 ports ont échoué. 465: {e1} | 587: {e2}")
+                return False
+
     except Exception as e:
-        print(f"[EMAIL ERREUR] {e}")
+        logger.error(f"[EMAIL] ❌ Erreur inattendue pour {to}: {type(e).__name__}: {e}")
         return False
 
 
@@ -1087,6 +1121,25 @@ def login():
     return render_template("login.html", error=error)
 
 
+def _validate_email_domain(email):
+    """Vérifie que le domaine email existe via DNS"""
+    try:
+        import dns.resolver
+        domain = email.split("@")[1]
+        dns.resolver.resolve(domain, "MX")
+        return True
+    except ImportError:
+        try:
+            import socket
+            domain = email.split("@")[1]
+            socket.gethostbyname(domain)
+            return True
+        except Exception:
+            return False
+    except Exception:
+        return False
+
+
 @app.route("/register", methods=["GET","POST"])
 def register():
     error = ""
@@ -1120,8 +1173,12 @@ def register():
             error = "Le mot de passe doit contenir au moins 6 caractères."
         elif cpwd and pwd != cpwd:
             error = "Les mots de passe ne correspondent pas."
+        elif "@" not in email or "." not in email.split("@")[-1] or len(email) < 6:
+            error = "Format d'email invalide. Vérifie ton adresse email."
         elif User.query.filter_by(email=email).first():
             error = "Cet email est déjà utilisé."
+        elif not _validate_email_domain(email):
+            error = "Ce domaine email n'existe pas. Utilise une adresse email valide."
         elif not all([prenom, nom, email, pwd, ville]):
             error = "Veuillez remplir tous les champs obligatoires."
         elif len(centres) < 5:
